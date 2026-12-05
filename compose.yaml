@@ -81,7 +81,7 @@ x-api-env: &api-env
 services:
   nginx:
     <<: *hardening
-    image: nginxinc/nginx-unprivileged:1.31.2-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     ports:
       - "${HTTP_PORT:-8080}:8080"
     volumes:
@@ -242,13 +242,16 @@ services:
 
   postgres:
     <<: *stateful
-    image: postgres:16.15-alpine3.24
+    image: postgres:18.7-alpine3.24
     environment:
       POSTGRES_DB: metting
       POSTGRES_USER: metting
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18 guarda los datos en /var/lib/postgresql/18/docker: volumen propio. El de
+      # la versión 16 (postgres_data) se conserva hasta comprobar la migración; para pasar sus
+      # datos a este: scripts/upgrade-postgres.sh (start.sh no arranca sin migrar).
+      - postgres18_data:/var/lib/postgresql
     networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U metting -d metting"]
@@ -261,7 +264,7 @@ services:
 
   redis:
     <<: *stateful
-    image: redis:7.4.11-alpine3.21
+    image: redis:8.12.1-alpine3.23
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
@@ -281,7 +284,7 @@ services:
 
   garage:
     <<: *stateful
-    image: dxflrs/garage:v2.4.1
+    image: dxflrs/garage:v2.6.0
     command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
       GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?}
@@ -309,7 +312,7 @@ services:
   clamav:
     <<: *stateful
     profiles: [antivirus]
-    image: clamav/clamav:1.5.4
+    image: clamav/clamav:1.5.5
     volumes:
       - clamav_db:/var/lib/clamav
     # egress: freshclam actualiza las firmas.
@@ -321,7 +324,7 @@ services:
   otel-collector:
     <<: *hardening
     profiles: [observability]
-    image: otel/opentelemetry-collector-contrib:0.163.2
+    image: otel/opentelemetry-collector-contrib:0.166.0
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./infra/otel/collector.yaml:/etc/otelcol/config.yaml:ro
@@ -331,7 +334,7 @@ services:
   prometheus:
     <<: *hardening
     profiles: [monitoring]
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -348,7 +351,7 @@ services:
   alertmanager:
     <<: *hardening
     profiles: [monitoring]
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     environment:
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
@@ -371,7 +374,7 @@ services:
   grafana:
     <<: *hardening
     profiles: [monitoring]
-    image: grafana/grafana-oss:12.1.0
+    image: grafana/grafana-oss:13.0.2
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Falta GRAFANA_ADMIN_PASSWORD}
@@ -387,7 +390,7 @@ services:
     networks: [internal]
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256M }
+        limits: { cpus: "0.5", memory: 384M }  # Grafana 13 usa ~225 MB en reposo
 
 networks:
   edge: {}
@@ -396,7 +399,7 @@ networks:
     internal: true
 
 volumes:
-  postgres_data:
+  postgres18_data:
   redis_data:
   garage_meta:
   garage_data:

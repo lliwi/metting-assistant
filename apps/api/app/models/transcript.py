@@ -33,7 +33,7 @@ class Transcript(UUIDPrimaryKey, Base):
     processing_ms: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    segments: Mapped[list["TranscriptSegment"]] = relationship(
+    segments: Mapped[list[TranscriptSegment]] = relationship(
         back_populates="transcript", order_by="TranscriptSegment.idx"
     )
 

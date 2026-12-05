@@ -52,7 +52,7 @@ def probe(path: Path, timeout: int = 120) -> ProbeResult:
     streams = info.get("streams") or []
     try:
         duration_ms = int(float(fmt.get("duration", 0)) * 1000)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         duration_ms = 0
     return ProbeResult(
         format_name=str(fmt.get("format_name", "")),

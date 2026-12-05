@@ -1118,7 +1118,7 @@ async def recording_events(
                     last_sent = time.monotonic()
         finally:
             await pubsub.unsubscribe()
-            await pubsub.aclose()  # type: ignore[no-untyped-call]
+            await pubsub.aclose()
 
     return StreamingResponse(
         stream(),

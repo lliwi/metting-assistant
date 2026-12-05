@@ -67,7 +67,7 @@ class Recording(UUIDPrimaryKey, Timestamps, Base):
     # Motor de transcripción pedido ("local" | "openai"); None = el de la configuración.
     transcription_engine: Mapped[str | None] = mapped_column(String(16))
 
-    segments: Mapped[list["AudioSegment"]] = relationship(
+    segments: Mapped[list[AudioSegment]] = relationship(
         back_populates="recording", order_by="(AudioSegment.track, AudioSegment.seq)"
     )
 

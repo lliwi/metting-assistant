@@ -24,12 +24,12 @@ class Usage:
         self.input_tokens += input_tokens or 0
         self.output_tokens += output_tokens or 0
 
-    def since(self, start: "Usage") -> "Usage":
+    def since(self, start: Usage) -> Usage:
         return Usage(
             self.input_tokens - start.input_tokens, self.output_tokens - start.output_tokens
         )
 
-    def copy(self) -> "Usage":
+    def copy(self) -> Usage:
         return Usage(self.input_tokens, self.output_tokens)
 
 

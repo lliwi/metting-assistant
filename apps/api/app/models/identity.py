@@ -43,7 +43,7 @@ class User(UUIDPrimaryKey, Timestamps, Base):
     # Último paso TOTP aceptado: impide reutilizar un código dentro de su ventana.
     totp_last_used_step: Mapped[int | None]
 
-    memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+    memberships: Mapped[list[Membership]] = relationship(back_populates="user")
 
 
 class Organization(UUIDPrimaryKey, Timestamps, Base):
@@ -55,7 +55,7 @@ class Organization(UUIDPrimaryKey, Timestamps, Base):
     # None = sin borrado automático.
     retention_days: Mapped[int | None]
 
-    memberships: Mapped[list["Membership"]] = relationship(back_populates="organization")
+    memberships: Mapped[list[Membership]] = relationship(back_populates="organization")
 
 
 class Membership(Base):

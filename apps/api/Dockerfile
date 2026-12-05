@@ -1,7 +1,7 @@
-ARG PYTHON_IMAGE=python:3.13.16-slim-bookworm
+ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
 
 FROM ${PYTHON_IMAGE} AS builder
-COPY --from=ghcr.io/astral-sh/uv:0.12.19 /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
@@ -28,7 +28,7 @@ EXPOSE 8000
 # Procesos: WEB_CONCURRENCY (gunicorn la lee). --keep-alive mayor que el de nginx hacia la API
 # (60 s): si la API cierra antes una conexión reutilizable, nginx devuelve 502 en algunos POST.
 ENV WEB_CONCURRENCY=4
-CMD ["gunicorn", "app.main:app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "--worker-tmp-dir", "/tmp", "--graceful-timeout", "10", "--keep-alive", "75"]
+CMD ["gunicorn", "app.main:app", "-k", "uvicorn_worker.UvicornWorker", "-b", "0.0.0.0:8000", "--worker-tmp-dir", "/tmp", "--graceful-timeout", "10", "--keep-alive", "75"]
 
 FROM runtime AS worker
 RUN apt-get update \
@@ -46,4 +46,4 @@ RUN uv sync --locked --no-dev --group gpu --group diarization
 
 FROM worker AS worker-gpu
 COPY --from=builder-gpu /app/.venv /app/.venv
-ENV LD_LIBRARY_PATH=/app/.venv/lib/python3.13/site-packages/nvidia/cublas/lib:/app/.venv/lib/python3.13/site-packages/nvidia/cudnn/lib
+ENV LD_LIBRARY_PATH=/app/.venv/lib/python3.14/site-packages/nvidia/cublas/lib:/app/.venv/lib/python3.14/site-packages/nvidia/cudnn/lib

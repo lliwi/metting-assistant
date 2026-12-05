@@ -22,8 +22,19 @@ Requisitos: Docker con Compose v2, `openssl`.
 
 ```sh
 ./scripts/generate-env.sh                 # crea .env con secretos aleatorios
-docker compose -f compose.yaml -f infra/compose/dev.yaml up -d --build --wait
+./start.sh --dev                          # equivale a docker compose -f compose.yaml -f infra/compose/dev.yaml up -d --build --wait
 ```
+
+`start.sh` arranca y para el servicio:
+
+```sh
+./start.sh [--dev] [--gpu] [--monitoring]   # arranca (construye y espera a que esté sano)
+./start.sh stop                             # para; los datos (volúmenes) se conservan
+./start.sh restart | status | logs [servicio]
+```
+
+En el servidor de producción, si existe `compose.prod.yaml` (no está en git) se incluye solo;
+con `--dev` no.
 
 - Aplicación: <http://localhost:8080>
 - API: <http://localhost:8080/api/docs>
@@ -65,6 +76,22 @@ scripts/restore.sh --yes    backups/20261024T031500Z   # restaura (sobrescribe t
 
 `--verify` comprueba las sumas, restaura la base de datos en una base temporal y cuenta los
 objetos. Copia la carpeta `backups/` a otro equipo o almacenamiento (p. ej. con `rclone`).
+
+### Actualizar a PostgreSQL 18
+
+Los datos de PostgreSQL 16 no sirven a la 18: se vuelcan y se restauran en un volumen nuevo
+(`postgres18_data`). `start.sh` no arranca mientras haya datos de la 16 sin migrar.
+
+```sh
+scripts/backup.sh                   # copia cifrada, por si acaso
+scripts/upgrade-postgres.sh         # para el servicio, migra, comprueba y vuelve a arrancar
+```
+
+El script compara las filas de cada tabla y la versión del esquema antes de arrancar. El
+volumen de la 16 (`postgres_data`) no se toca: cuando hayas comprobado que todo funciona,
+bórralo con el comando que indica el script al terminar. Para volver atrás antes de borrarlo:
+restaura el `compose.yaml` anterior, `./start.sh stop`, `docker volume rm <proyecto>_postgres18_data`
+y `./start.sh`.
 
 ### Monitorización y alertas
 

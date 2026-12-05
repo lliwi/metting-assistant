@@ -222,7 +222,7 @@ class OpenAIAsrProvider:
 
     def _transcribe_pieces(
         self, pieces: list[tuple[Path, int]], language: str | None
-    ) -> list["_PieceResult"]:
+    ) -> list[_PieceResult]:
         """Los trozos son independientes: en paralelo, el total es lo que tarde el más lento y
         no la suma (a ~0,5 s por segundo de audio, 4 h en serie eran 2 h)."""
         if len(pieces) == 1:
@@ -258,8 +258,8 @@ class OpenAIAsrProvider:
         offset: int,
         piece_index: int | None,
         language: str | None,
-        known: "_KnownSpeakers | None" = None,
-    ) -> "_PieceResult":
+        known: _KnownSpeakers | None = None,
+    ) -> _PieceResult:
         import openai
 
         options: dict[str, Any] = (

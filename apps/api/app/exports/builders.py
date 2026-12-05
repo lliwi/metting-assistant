@@ -117,7 +117,7 @@ class ExportContext:
         language = self.labels.get(f"lang_{target}", target)
         return self.labels["translated"].format(language=language)
 
-    def notices(self, kind: str) -> list["Block"]:
+    def notices(self, kind: str) -> list[Block]:
         notice = self.translation_notice(kind)
         return [Block("notice", notice)] if notice else []
 

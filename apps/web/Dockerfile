@@ -1,4 +1,4 @@
-ARG NODE_IMAGE=node:24.22.1-bookworm-slim
+ARG NODE_IMAGE=node:26.14.0-trixie-slim
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
