@@ -13,9 +13,10 @@
 #   --monitoring  activa Prometheus, Alertmanager y Grafana
 #
 # Si existe compose.prod.yaml (el servidor de producción) se incluye, salvo con --dev: en
-# producción, sin él el despliegue falla. Los perfiles de COMPOSE_PROFILES en .env (p. ej. el
-# antivirus) se respetan. El motor lo elige scripts/engine.sh: Podman si está instalado; para
-# forzarlo, CONTAINER_ENGINE=docker|podman (en el entorno o en .env).
+# producción, sin él el despliegue falla; con Podman, compose.prod.podman.yaml si existe. Los
+# perfiles de COMPOSE_PROFILES en .env (p. ej. el antivirus) se respetan. El motor lo elige
+# scripts/engine.sh: Podman si está instalado; para forzarlo, CONTAINER_ENGINE=docker|podman
+# (en el entorno o en .env).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -35,7 +36,7 @@ for arg in "$@"; do
     --gpu) files+=(-f infra/compose/gpu.yaml) ;;
     --monitoring) profiles+=(--profile monitoring) ;;
     -h | --help)
-      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -55,15 +56,15 @@ done
 
 dev_flag=""
 if [ "$dev" = true ]; then dev_flag=" --dev"; fi
-if [ -f compose.prod.yaml ] && [ "$dev" = false ]; then
-  files+=(-f compose.prod.yaml)
-fi
-
 if [ ! -f .env ]; then
   echo "Falta .env: cópialo de .env.example (o usa scripts/generate-env.sh) y revísalo." >&2
   exit 1
 fi
 . scripts/engine.sh
+prod_file="$(prod_compose_file)"
+if [ -n "$prod_file" ] && [ "$dev" = false ]; then
+  files+=(-f "$prod_file")
+fi
 
 compose() {
   "$CONTAINER_ENGINE" compose "${files[@]}" "${profiles[@]}" "$@"

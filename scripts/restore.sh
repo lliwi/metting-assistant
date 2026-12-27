@@ -7,7 +7,8 @@
 #
 # --verify comprueba las sumas, descifra, restaura la base de datos en una base temporal
 # (metting_restore_check, que se borra al final) y cuenta los objetos del tar. Usa los mismos
-# archivos de Compose que ./start.sh: compose.prod.yaml si existe, o dev.yaml con --dev.
+# archivos de Compose que ./start.sh: compose.prod.yaml (o compose.prod.podman.yaml con Podman)
+# si existe, o dev.yaml con --dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,8 +22,6 @@ fi
 files=(-f compose.yaml)
 if [ "$ENV_FLAG" = "--dev" ]; then
   files+=(-f infra/compose/dev.yaml)
-elif [ -f compose.prod.yaml ]; then
-  files+=(-f compose.prod.yaml)
 fi
 
 # Valor de una variable en .env (vacío si no está).
@@ -34,6 +33,10 @@ PASSPHRASE="${BACKUP_PASSPHRASE:-$(env_value BACKUP_PASSPHRASE)}"
 DB_USER="${POSTGRES_USER:-$(env_value POSTGRES_USER)}"; DB_USER="${DB_USER:-metting}"
 DB_NAME="${POSTGRES_DB:-$(env_value POSTGRES_DB)}"; DB_NAME="${DB_NAME:-metting}"
 . scripts/engine.sh
+prod_file="$(prod_compose_file)"
+if [ "$ENV_FLAG" != "--dev" ] && [ -n "$prod_file" ]; then
+  files+=(-f "$prod_file")
+fi
 COMPOSE=("$CONTAINER_ENGINE" compose "${files[@]}")
 
 decrypt() { gpg --batch --quiet --decrypt --passphrase-fd 3 "$1" 3<<<"$PASSPHRASE"; }

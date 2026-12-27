@@ -45,10 +45,11 @@ for arg in "$@"; do
       ;;
   esac
 done
-if [ -f compose.prod.yaml ] && [ "$dev" = false ]; then
-  files+=(-f compose.prod.yaml)
-fi
 . scripts/engine.sh
+prod_file="$(prod_compose_file)"
+if [ -n "$prod_file" ] && [ "$dev" = false ]; then
+  files+=(-f "$prod_file")
+fi
 compose() { "$CONTAINER_ENGINE" compose "${files[@]}" "$@"; }
 
 # Valor de una variable en .env (vacío si no está).

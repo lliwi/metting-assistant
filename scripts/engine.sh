@@ -36,3 +36,13 @@ compose_project() {
     basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-'
   fi
 }
+
+# Override de producción (no está en git) según el motor: con Podman, compose.prod.podman.yaml
+# si existe; si no, compose.prod.yaml. Vacío si no hay ninguno.
+prod_compose_file() {
+  if [ "$CONTAINER_ENGINE" = podman ] && [ -f compose.prod.podman.yaml ]; then
+    echo compose.prod.podman.yaml
+  elif [ -f compose.prod.yaml ]; then
+    echo compose.prod.yaml
+  fi
+}
