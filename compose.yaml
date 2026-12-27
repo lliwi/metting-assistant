@@ -21,6 +21,12 @@ x-stateful: &stateful
   security_opt: ["no-new-privileges:true"]
   restart: always
 
+# Imágenes construidas por el proyecto: se actualizan con git pull y ./start.sh, no con Arcane.
+x-local-build: &local-build
+  labels:
+    com.getarcaneapp.arcane.updater: "false"
+    com.getarcaneapp.arcane.update-check: "false"
+
 x-api-env: &api-env
   ENVIRONMENT: ${ENVIRONMENT:-production}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -116,7 +122,7 @@ services:
         limits: { cpus: "0.5", memory: 128M }
 
   web:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     build:
       context: ./apps/web
     image: metting-agent/web:${IMAGE_TAG:-dev}
@@ -134,7 +140,7 @@ services:
         limits: { cpus: "1", memory: 512M }
 
   api:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     build:
       context: ./apps/api
       target: api
@@ -166,7 +172,7 @@ services:
 
   # Job controlado: las migraciones terminan antes de que arranque la API.
   migrate:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     image: metting-agent/api:${IMAGE_TAG:-dev}
     pull_policy: never
     command: ["alembic", "upgrade", "head"]
@@ -178,7 +184,7 @@ services:
         condition: service_healthy
 
   worker:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     build:
       context: ./apps/api
       target: worker
@@ -210,7 +216,7 @@ services:
 
   # Tareas periódicas (celery beat): reencola trabajos perdidos cada 10 min. Una sola réplica.
   scheduler:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     image: metting-agent/worker:${IMAGE_TAG:-dev}
     pull_policy: never
     command: ["celery", "-A", "app.worker.celery_app", "beat", "--loglevel=INFO", "--schedule", "/tmp/celerybeat-schedule"]
@@ -227,7 +233,7 @@ services:
 
   # Transcripción: separado porque Whisper satura la CPU (o la GPU). Escala por su cuenta.
   worker-asr:
-    <<: *hardening
+    <<: [*hardening, *local-build]
     image: metting-agent/worker:${IMAGE_TAG:-dev}
     pull_policy: never
     command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=1", "-Q", "asr", "-n", "asr@%h"]
