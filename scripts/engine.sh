@@ -37,11 +37,18 @@ compose_project() {
   fi
 }
 
-# Override de producción (no está en git) según el motor: con Podman, compose.prod.podman.yaml
-# si existe; si no, compose.prod.yaml. Vacío si no hay ninguno.
+# Override de producción (no está en git) según el motor: con Podman, compose.prod.podman.yaml;
+# con Docker, compose.prod.yaml. Vacío si no hay ninguno. Con Podman no se usa compose.prod.yaml
+# (su red int-lan, macvlan, no existe en rootless): si solo está ese, falla con un aviso.
 prod_compose_file() {
-  if [ "$CONTAINER_ENGINE" = podman ] && [ -f compose.prod.podman.yaml ]; then
-    echo compose.prod.podman.yaml
+  if [ "$CONTAINER_ENGINE" = podman ]; then
+    if [ -f compose.prod.podman.yaml ]; then
+      echo compose.prod.podman.yaml
+    elif [ -f compose.prod.yaml ]; then
+      echo "Hay compose.prod.yaml (Docker) pero falta compose.prod.podman.yaml: créalo (no está" >&2
+      echo "en git) o usa CONTAINER_ENGINE=docker. En desarrollo, --dev." >&2
+      return 1
+    fi
   elif [ -f compose.prod.yaml ]; then
     echo compose.prod.yaml
   fi

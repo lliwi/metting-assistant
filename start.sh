@@ -61,9 +61,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 . scripts/engine.sh
-prod_file="$(prod_compose_file)"
-if [ -n "$prod_file" ] && [ "$dev" = false ]; then
-  files+=(-f "$prod_file")
+if [ "$dev" = false ]; then
+  prod_file="$(prod_compose_file)"
+  if [ -n "$prod_file" ]; then files+=(-f "$prod_file"); fi
 fi
 
 compose() {

@@ -33,9 +33,9 @@ PASSPHRASE="${BACKUP_PASSPHRASE:-$(env_value BACKUP_PASSPHRASE)}"
 DB_USER="${POSTGRES_USER:-$(env_value POSTGRES_USER)}"; DB_USER="${DB_USER:-metting}"
 DB_NAME="${POSTGRES_DB:-$(env_value POSTGRES_DB)}"; DB_NAME="${DB_NAME:-metting}"
 . scripts/engine.sh
-prod_file="$(prod_compose_file)"
-if [ "$ENV_FLAG" != "--dev" ] && [ -n "$prod_file" ]; then
-  files+=(-f "$prod_file")
+if [ "$ENV_FLAG" != "--dev" ]; then
+  prod_file="$(prod_compose_file)"
+  if [ -n "$prod_file" ]; then files+=(-f "$prod_file"); fi
 fi
 COMPOSE=("$CONTAINER_ENGINE" compose "${files[@]}")
 
