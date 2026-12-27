@@ -22,8 +22,9 @@ x-stateful: &stateful
   restart: always
 
 # Imágenes construidas por el proyecto: se actualizan con git pull y ./start.sh, no con Arcane.
+# Las etiquetas van en los contenedores (labels) y en las imágenes (build.labels).
 x-local-build: &local-build
-  labels:
+  labels: &no-arcane
     com.getarcaneapp.arcane.updater: "false"
     com.getarcaneapp.arcane.update-check: "false"
 
@@ -125,6 +126,7 @@ services:
     <<: [*hardening, *local-build]
     build:
       context: ./apps/web
+      labels: *no-arcane
     image: metting-agent/web:${IMAGE_TAG:-dev}
     # mode y no uid/gid: Podman no admite uid= en tmpfs. Es un tmpfs del propio contenedor.
     tmpfs: ["/tmp", "/app/.next/cache:mode=1777"]
@@ -144,6 +146,7 @@ services:
     build:
       context: ./apps/api
       target: api
+      labels: *no-arcane
     image: metting-agent/api:${IMAGE_TAG:-dev}
     environment:
       <<: *api-env
@@ -188,6 +191,7 @@ services:
     build:
       context: ./apps/api
       target: worker
+      labels: *no-arcane
     image: metting-agent/worker:${IMAGE_TAG:-dev}
     command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "-Q", "default,media,llm,exports", "-n", "worker@%h"]
     environment: *api-env

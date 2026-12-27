@@ -94,6 +94,14 @@ start() {
   else
     compose up -d --build --wait --wait-timeout "${WAIT_TIMEOUT:-600}"
   fi
+  # migrate ya terminó bien (si no, se habría parado antes y se conserva para ver sus logs):
+  # se quita para que no quede como "Exited". El siguiente arranque lo vuelve a crear.
+  # Se usa el motor con las etiquetas de Compose (podman-compose no tiene "rm"). Con
+  # podman-compose no se puede: crea los contenedores con dependencias de Podman (--requires) y
+  # migrate queda hasta el siguiente "stop"; no es un error.
+  "$CONTAINER_ENGINE" ps -aq --filter "label=com.docker.compose.project=$(compose_project)" \
+    --filter label=com.docker.compose.service=migrate --filter status=exited \
+    | xargs -r "$CONTAINER_ENGINE" rm >/dev/null 2>&1 || true
   compose ps
 }
 
