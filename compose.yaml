@@ -13,11 +13,13 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   tmpfs: ["/tmp"]
-  restart: unless-stopped
+  # "always" y no "unless-stopped": en Podman rootless, podman-restart.service solo
+  # vuelve a arrancar tras un reinicio los contenedores con restart=always.
+  restart: always
 
 x-stateful: &stateful
   security_opt: ["no-new-privileges:true"]
-  restart: unless-stopped
+  restart: always
 
 x-api-env: &api-env
   ENVIRONMENT: ${ENVIRONMENT:-production}
