@@ -1,5 +1,5 @@
 # Transcripción en GPU NVIDIA (requiere nvidia-container-toolkit con CDI en el host).
-#   docker compose -f compose.yaml [-f infra/compose/dev.yaml] -f infra/compose/gpu.yaml up -d
+#   ./start.sh --gpu [--dev]   (Podman o Docker; con Podman rootless, CDI funciona igual)
 # Con una RTX 3060 (6 GB), Whisper "turbo" en float16 transcribe ~35× más rápido que el
 # tiempo real y con más precisión que "small" en CPU.
 services:

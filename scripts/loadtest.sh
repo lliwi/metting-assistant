@@ -11,6 +11,7 @@
 # desactiva las cuentas. Después comprueba que nginx limita las ráfagas desde una IP.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/engine.sh
 
 USERS="${USERS:-20}"
 DURATION="${DURATION:-60}"
@@ -34,7 +35,7 @@ done
 emails=$(IFS=,; echo "${EMAILS[*]}")
 segment=$(base64 -w0 apps/web/e2e/fixtures/reunion-corta.ogg)
 status=0
-docker compose exec -T \
+"$CONTAINER_ENGINE" compose exec -T \
   -e BASE_URL="${API_URL:-http://api:8000}" -e EMAILS="$emails" -e PASSWORD="$PASSWORD" -e ORG_NAME="$ORG" -e DURATION="$DURATION" \
   -e SEGMENT_B64="$segment" worker python - < apps/api/tests/load/loadtest.py || status=$?
 

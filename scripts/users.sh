@@ -9,6 +9,7 @@
 # Roles: owner | admin | member | viewer. Más ayuda: scripts/users.sh --help
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/engine.sh
 # Con terminal se pide la contraseña sin eco; sin ella (CI, tuberías) no se reserva TTY.
 if [ -t 0 ]; then tty_flag=""; else tty_flag="-T"; fi
-exec docker compose exec $tty_flag api python -m app.auth.cli "$@"
+exec "$CONTAINER_ENGINE" compose exec $tty_flag api python -m app.auth.cli "$@"

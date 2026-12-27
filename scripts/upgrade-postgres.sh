@@ -21,7 +21,7 @@ set -euo pipefail
 shopt -s inherit_errexit
 cd "$(dirname "$0")/.."
 
-OLD_IMAGE="postgres:16.16-alpine3.24"
+OLD_IMAGE="docker.io/library/postgres:16.16-alpine3.24"
 
 yes=false
 start_args=()
@@ -48,7 +48,8 @@ done
 if [ -f compose.prod.yaml ] && [ "$dev" = false ]; then
   files+=(-f compose.prod.yaml)
 fi
-compose() { docker compose "${files[@]}" "$@"; }
+. scripts/engine.sh
+compose() { "$CONTAINER_ENGINE" compose "${files[@]}" "$@"; }
 
 # Valor de una variable en .env (vacío si no está).
 env_value() {
@@ -60,21 +61,21 @@ env_value() {
 DB_USER="$(env_value POSTGRES_USER)"; DB_USER="${DB_USER:-metting}"
 DB_NAME="$(env_value POSTGRES_DB)"; DB_NAME="${DB_NAME:-metting}"
 
-project="$(compose config 2>/dev/null | sed -n 's/^name: //p' | head -1)"
-[ -n "$project" ] || { echo "No se puede leer la configuración de Docker Compose." >&2; exit 1; }
+project="$(compose_project)"
+[ -n "$project" ] || { echo "No se puede saber el nombre del proyecto de Compose." >&2; exit 1; }
 OLD_VOLUME="${project}_postgres_data"
 NEW_VOLUME="${project}_postgres18_data"
 TEMP="${project}-postgres16-upgrade"
 
-if ! docker volume inspect "$OLD_VOLUME" >/dev/null 2>&1; then
+if ! "$CONTAINER_ENGINE" volume inspect "$OLD_VOLUME" >/dev/null 2>&1; then
   echo "No hay datos de PostgreSQL 16 ($OLD_VOLUME): nada que migrar."
   exit 0
 fi
-if docker volume inspect "$NEW_VOLUME" >/dev/null 2>&1; then
+if "$CONTAINER_ENGINE" volume inspect "$NEW_VOLUME" >/dev/null 2>&1; then
   cat >&2 <<EOF
 El volumen de PostgreSQL 18 ($NEW_VOLUME) ya existe: la migración ya se hizo o quedó a medias.
 Si estás seguro de que está vacío o incompleto (los datos buenos siguen en $OLD_VOLUME):
-  ./start.sh stop && docker volume rm $NEW_VOLUME
+  ./start.sh stop && $CONTAINER_ENGINE volume rm $NEW_VOLUME
 y vuelve a ejecutar este script.
 EOF
   exit 1
@@ -88,7 +89,7 @@ if [ "$yes" = false ]; then
   case "$answer" in s | S | si | sí | Sí | SI) ;; *) echo "Cancelado."; exit 1 ;; esac
 fi
 
-cleanup() { docker rm -f "$TEMP" >/dev/null 2>&1 || true; }
+cleanup() { "$CONTAINER_ENGINE" rm -f "$TEMP" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 on_error() {
   cat >&2 <<EOF
@@ -96,7 +97,7 @@ on_error() {
 La migración ha fallado. Los datos de PostgreSQL 16 siguen intactos en $OLD_VOLUME.
 Para volver a la versión anterior: restaura compose.yaml de antes de la migración
 (git checkout <commit anterior> -- compose.yaml), ./start.sh stop,
-docker volume rm $NEW_VOLUME y ./start.sh.
+$CONTAINER_ENGINE volume rm $NEW_VOLUME y ./start.sh.
 EOF
 }
 trap on_error ERR
@@ -123,19 +124,19 @@ counts() {  # $@: comando que ejecuta psql
 }
 
 echo "1/6 Parando el servicio…"
-docker compose "${files[@]}" --profile "*" stop
+compose --profile "*" stop
 
 echo "2/6 PostgreSQL 16 temporal sobre $OLD_VOLUME…"
-docker run -d --name "$TEMP" --network none \
+"$CONTAINER_ENGINE" run -d --name "$TEMP" --network none \
   -v "$OLD_VOLUME":/var/lib/postgresql/data \
   -e POSTGRES_PASSWORD=unused "$OLD_IMAGE" >/dev/null
-old=(docker exec -i "$TEMP")
+old=("$CONTAINER_ENGINE" exec -i "$TEMP")
 wait_ready "${old[@]}"
 echo "    $("${old[@]}" postgres --version)"
 
 echo "3/6 PostgreSQL 18 de compose.yaml…"
 compose up -d --wait postgres
-new=(docker compose "${files[@]}" exec -T postgres)
+new=("$CONTAINER_ENGINE" compose "${files[@]}" exec -T postgres)
 wait_ready "${new[@]}"
 version="$("${new[@]}" postgres --version)"
 echo "    $version"
@@ -175,5 +176,5 @@ cat <<EOF
 
 Migración completada: la aplicación usa PostgreSQL 18.
 Cuando hayas comprobado que todo está bien, libera el espacio de la versión 16:
-  docker volume rm $OLD_VOLUME
+  $CONTAINER_ENGINE volume rm $OLD_VOLUME
 EOF

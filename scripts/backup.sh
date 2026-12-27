@@ -29,7 +29,8 @@ DB_NAME="${POSTGRES_DB:-$(env_value POSTGRES_DB)}"; DB_NAME="${DB_NAME:-metting}
 ROOT="${BACKUP_DIR:-backups}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 DEST="$ROOT/$(date -u +%Y%m%dT%H%M%SZ)"
-COMPOSE=(docker compose)
+. scripts/engine.sh
+COMPOSE=("$CONTAINER_ENGINE" compose)
 
 encrypt() {
   gpg --batch --yes --quiet --symmetric --cipher-algo AES256 \

@@ -1,4 +1,4 @@
-ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
+ARG PYTHON_IMAGE=docker.io/library/python:3.14.10-slim-trixie
 
 FROM ${PYTHON_IMAGE} AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv

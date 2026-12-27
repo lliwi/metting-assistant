@@ -3,15 +3,26 @@
 #
 #   scripts/restore.sh --verify backups/20261024T031500Z   # no toca los datos
 #   scripts/restore.sh --yes    backups/20261024T031500Z   # SOBRESCRIBE base de datos y objetos
+#   scripts/restore.sh --yes    backups/20261024T031500Z --dev   # en desarrollo
 #
 # --verify comprueba las sumas, descifra, restaura la base de datos en una base temporal
-# (metting_restore_check, que se borra al final) y cuenta los objetos del tar.
+# (metting_restore_check, que se borra al final) y cuenta los objetos del tar. Usa los mismos
+# archivos de Compose que ./start.sh: compose.prod.yaml si existe, o dev.yaml con --dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODE="${1:-}"; DIR="${2:-}"
-if [[ "$MODE" != "--verify" && "$MODE" != "--yes" ]] || [ ! -d "$DIR" ]; then
-  sed -n '2,8p' "$0" >&2; exit 2
+MODE="${1:-}"; DIR="${2:-}"; ENV_FLAG="${3:-}"
+if [[ "$MODE" != "--verify" && "$MODE" != "--yes" ]] || [ ! -d "$DIR" ] \
+  || [[ -n "$ENV_FLAG" && "$ENV_FLAG" != "--dev" ]]; then
+  sed -n '2,11p' "$0" >&2; exit 2
+fi
+# Al final se vuelven a levantar servicios: con los mismos archivos que ./start.sh (sin el
+# override de producción, worker-asr pediría más CPU de las que tiene el servidor).
+files=(-f compose.yaml)
+if [ "$ENV_FLAG" = "--dev" ]; then
+  files+=(-f infra/compose/dev.yaml)
+elif [ -f compose.prod.yaml ]; then
+  files+=(-f compose.prod.yaml)
 fi
 
 # Valor de una variable en .env (vacío si no está).
@@ -22,7 +33,8 @@ env_value() {
 PASSPHRASE="${BACKUP_PASSPHRASE:-$(env_value BACKUP_PASSPHRASE)}"
 DB_USER="${POSTGRES_USER:-$(env_value POSTGRES_USER)}"; DB_USER="${DB_USER:-metting}"
 DB_NAME="${POSTGRES_DB:-$(env_value POSTGRES_DB)}"; DB_NAME="${DB_NAME:-metting}"
-COMPOSE=(docker compose)
+. scripts/engine.sh
+COMPOSE=("$CONTAINER_ENGINE" compose "${files[@]}")
 
 decrypt() { gpg --batch --quiet --decrypt --passphrase-fd 3 "$1" 3<<<"$PASSPHRASE"; }
 psql_admin() { "${COMPOSE[@]}" exec -T postgres psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }

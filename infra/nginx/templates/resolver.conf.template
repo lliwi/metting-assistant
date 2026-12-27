@@ -1,0 +1,5 @@
+# Generado al arrancar nginx (20-envsubst-on-templates.sh) en /tmp/resolver.conf.
+# NGINX_LOCAL_RESOLVERS sale del /etc/resolv.conf del contenedor: 127.0.0.11 en Docker y la
+# pasarela de la red (aardvark-dns) en Podman. "resolve" en los upstream vuelve a resolver los
+# nombres: si un contenedor se recrea con otra IP, nginx no se queda apuntando a la antigua.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;

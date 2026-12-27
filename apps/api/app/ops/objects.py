@@ -42,6 +42,16 @@ def export_tar(storage: ObjectStorage, out: IO[bytes]) -> tuple[int, int]:
     return count, size
 
 
+class _ReadOnly:
+    """Flujo no posicionable para s3transfer: solo read()."""
+
+    def __init__(self, source: IO[bytes]) -> None:
+        self._source = source
+
+    def read(self, size: int = -1) -> bytes:
+        return self._source.read(size)
+
+
 def import_tar(storage: ObjectStorage, source: IO[bytes]) -> tuple[int, int]:
     count = size = 0
     extra = {"ServerSideEncryption": storage.sse} if storage.sse else {}
@@ -52,8 +62,12 @@ def import_tar(storage: ObjectStorage, source: IO[bytes]) -> tuple[int, int]:
             data = tar.extractfile(member)
             if data is None:
                 continue
-            # upload_fileobj sube por partes: válido para audios grandes.
-            storage.client.upload_fileobj(data, storage.bucket, member.name, ExtraArgs=extra)
+            # upload_fileobj sube por partes: válido para audios grandes. Solo con read(): en
+            # modo flujo, seekable() del miembro falla ("'_Stream' object has no attribute
+            # 'seekable'") y s3transfer lo llama para decidir cómo leer.
+            storage.client.upload_fileobj(
+                _ReadOnly(data), storage.bucket, member.name, ExtraArgs=extra
+            )
             count += 1
             size += member.size
     return count, size

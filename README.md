@@ -18,11 +18,12 @@ Aplicación web (PWA) para grabar o importar audio, transcribirlo y generar apun
 
 ## Puesta en marcha
 
-Requisitos: Docker con Compose v2, `openssl`.
+Requisitos: Podman rootless con `podman compose` (probado con Podman 6.2 y podman-compose 1.6)
+o Docker con Compose v2; `openssl`. Ver [Podman rootless](#podman-rootless).
 
 ```sh
 ./scripts/generate-env.sh                 # crea .env con secretos aleatorios
-./start.sh --dev                          # equivale a docker compose -f compose.yaml -f infra/compose/dev.yaml up -d --build --wait
+./start.sh --dev                          # equivale a podman compose -f compose.yaml -f infra/compose/dev.yaml up -d --build (+ espera a que esté sano)
 ```
 
 `start.sh` arranca y para el servicio:
@@ -41,6 +42,47 @@ con `--dev` no.
 - Emails de desarrollo (Mailpit): <http://localhost:58025>
 
 Si tu `.env` es anterior a la Fase 1, añade `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `PUBLIC_APP_URL` y `COOKIE_SECURE` (ver `.env.example`).
+
+### Podman rootless
+
+`start.sh` y `scripts/*.sh` usan Podman si está instalado y Docker si no; para forzar uno,
+`CONTAINER_ENGINE=docker|podman` en el entorno o en `.env` (lo resuelve `scripts/engine.sh`).
+Con Podman, `start.sh` no usa `up --wait` de podman-compose (espera a que `migrate`, que
+termina, esté en marcha): comprueba él mismo que todo esté sano, con `WAIT_TIMEOUT` (600 s).
+
+Diferencias con Docker que ya resuelve el proyecto: nginx lee el DNS de la red de
+`/etc/resolv.conf` (no `127.0.0.11`); los healthchecks de Celery usan `$(hostname)` (Podman no
+define `$HOSTNAME`); el tmpfs de la web usa `mode=` (Podman no admite `uid=`), y las imágenes
+llevan el registro completo (`docker.io/…`).
+
+En el servidor:
+
+- **Arranque con el sistema**: sin demonio, `restart: unless-stopped` no relanza nada tras un
+  reinicio. `sudo loginctl enable-linger <usuario>` y una unidad `systemd --user` que ejecute
+  `./start.sh` (`Type=oneshot`, `RemainAfterExit=yes`, `ExecStop=./start.sh stop`).
+- **Límites de CPU y memoria**: necesitan los controladores de cgroups delegados al usuario.
+  Comprueba `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers`;
+  si falta `cpu`, `cpuset`, `io` o `memory`: `Delegate=cpu cpuset io memory pids` en
+  `/etc/systemd/system/user@.service.d/delegate.conf`.
+- **Redes con IP de la LAN** (macvlan/ipvlan, como `int-lan` en `compose.prod.yaml`): no
+  existen en rootless. Alternativas: `cloudflared` en la misma red de Podman apuntando a
+  `http://nginx:8080`, o publicar el puerto 8080 en el host.
+- **GPU**: `infra/compose/gpu.yaml` ya usa CDI (`nvidia-ctk cdi generate`).
+- **Docker Hub**: Podman usa las credenciales de `~/.docker/config.json` si existen.
+- **SELinux** (Fedora, RHEL…): los archivos montados necesitan la opción `:z`.
+
+Migrar los datos desde Docker (los volúmenes no se copian tal cual: cambian los UID):
+
+```sh
+CONTAINER_ENGINE=docker scripts/backup.sh       # con el stack de Docker en marcha
+CONTAINER_ENGINE=docker ./start.sh stop
+./start.sh                                      # con Podman: base de datos vacía
+scripts/restore.sh --verify backups/<copia>
+scripts/restore.sh --yes backups/<copia>        # (--dev en desarrollo)
+```
+
+Redis (la cola), los modelos Whisper y las firmas de ClamAV se regeneran solos. Los volúmenes
+de Docker siguen ahí como vuelta atrás hasta que los borres.
 
 ### Usuarios
 
@@ -100,7 +142,7 @@ publica), Alertmanager (avisos por email con el SMTP de `.env` a `ALERT_EMAIL_TO
 con el panel «Metting Agent» ya cargado (usuario `admin`, contraseña `GRAFANA_ADMIN_PASSWORD`).
 
 ```sh
-docker compose -f compose.yaml -f infra/compose/dev.yaml --profile monitoring up -d
+./start.sh --dev --monitoring
 ```
 
 En desarrollo: Grafana <http://localhost:53001>, Prometheus <http://localhost:59090>,
@@ -131,7 +173,7 @@ garantiza el email, así que no vincula cuentas existentes por email.
 
 `--wait` espera a los health checks. Las migraciones se ejecutan en el job `migrate` antes de que arranque la API y el worker.
 
-Sin el override de desarrollo (`docker compose up -d --build --wait`) solo nginx publica puertos.
+Sin el override de desarrollo (`./start.sh` sin `--dev`) solo nginx publica puertos.
 Con `dev.yaml`, PostgreSQL, Redis y Garage se exponen en `127.0.0.1` (puertos `55432`, `56379`, `53900`, configurables con `DEV_*_PORT`).
 
 ## Desarrollo local
@@ -144,7 +186,7 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy app
 uv run pytest                                   # tests unitarios
 # Los tests de BD borran y recrean el esquema: usa siempre una base de datos aparte.
-docker compose exec postgres createdb -U metting metting_test
+podman compose exec postgres createdb -U metting metting_test   # o docker compose
 TEST_DATABASE_URL=postgresql+psycopg://metting:<POSTGRES_PASSWORD>@localhost:55432/metting_test \
   uv run pytest                                 # + tests contra PostgreSQL (BD desechable)
 ```
@@ -199,7 +241,7 @@ motor local no tiene coste.
   y más lentos. El modelo se descarga la primera vez al volumen `whisper_models`.
 - `OLLAMA_NUM_CTX` (16384 por defecto): Ollama usa 4096 tokens si no se indica, insuficiente
   para una reunión de una hora.
-- Comprobar la configuración: `docker compose exec worker-asr python -m app.ai.check`.
+- Comprobar la configuración: `podman compose exec worker-asr python -m app.ai.check` (o `docker compose`).
 
 ### Resumen, acta e identificación de hablantes
 

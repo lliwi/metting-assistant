@@ -1,4 +1,4 @@
-ARG NODE_IMAGE=node:26.14.0-trixie-slim
+ARG NODE_IMAGE=docker.io/library/node:26.14.0-trixie-slim
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
