@@ -109,26 +109,91 @@ start() {
 # healthcheck) y las tareas como migrate hayan terminado bien. Falla si algo termina con error
 # o si no lo consigue en WAIT_TIMEOUT segundos.
 wait_ready() {
-  local project deadline states failed pending
+  local project deadline services ids_text states svc oneoff name state code health format
+  local -a ids=() pending=() failed=()
+  local -A expected=() seen=()
   project="$(compose_project)"
+  # El mismo modelo de Compose que up: incluye los overrides y sólo los perfiles activos.
+  if ! services="$(compose config --services)"; then
+    echo "No se pudo determinar qué servicios deben arrancar." >&2
+    return 1
+  fi
+  while IFS= read -r svc; do
+    if [ -n "$svc" ]; then expected["$svc"]=1; fi
+  done <<< "$services"
+  if [ "${#expected[@]}" -eq 0 ]; then
+    echo "Compose no devolvió ningún servicio esperado." >&2
+    return 1
+  fi
+
+  # No interpretar el texto de .Status (p. ej. "Up", "Exited (0)").
+  # Health puede no existir hasta que el healthcheck se ejecuta por primera vez.
+  format='{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.oneoff"}}|{{.Name}}|{{.State.Status}}|{{.State.ExitCode}}|{{if and .Config.Healthcheck .Config.Healthcheck.Test}}{{if eq (index .Config.Healthcheck.Test 0) "NONE"}}none{{else}}{{with .State.Health}}{{.Status}}{{else}}unknown{{end}}{{end}}{{else}}none{{end}}'
   deadline=$((SECONDS + ${WAIT_TIMEOUT:-600}))
   echo "Esperando a que los servicios estén sanos…"
   while :; do
-    states="$("$CONTAINER_ENGINE" ps -a --filter "label=com.docker.compose.project=$project" \
-      --format '{{.Names}}|{{.Status}}')"
-    failed="$(echo "$states" | grep -E '\|Exited \([1-9][0-9]*\)' || true)"
-    if [ -n "$failed" ]; then
-      echo "Han terminado con error:" >&2
-      echo "$failed" | sed 's/^/  /' >&2
+    pending=()
+    failed=()
+    seen=()
+    if ! ids_text="$("$CONTAINER_ENGINE" ps -aq --filter "label=com.docker.compose.project=$project")"; then
+      echo "No se pudo consultar los contenedores del proyecto." >&2
       return 1
     fi
-    pending="$(echo "$states" | grep -E 'starting|unhealthy|Created|Initialized|Stopping' || true)"
-    if [ -n "$states" ] && [ -z "$pending" ]; then
+    if [ -n "$ids_text" ]; then
+      mapfile -t ids <<< "$ids_text"
+      if ! states="$("$CONTAINER_ENGINE" container inspect --format "$format" "${ids[@]}")"; then
+        echo "No se pudo inspeccionar los contenedores del proyecto." >&2
+        return 1
+      fi
+      while IFS='|' read -r svc oneoff name state code health; do
+        # Ignora ejecuciones puntuales (compose run) y restos de perfiles no habilitados.
+        if [ -z "$svc" ] || [ "${oneoff,,}" = true ] || [ -z "${expected[$svc]+x}" ]; then
+          continue
+        fi
+        seen["$svc"]=1
+        case "$state" in
+          exited | stopped)
+            if [ "$svc" = migrate ] && [ "$state" = exited ] && [ "$code" = 0 ]; then
+              continue
+            fi
+            if [ "$code" != 0 ] || [ "$state" = exited ]; then
+              failed+=("$name ($svc): $state, código $code")
+            else
+              pending+=("$name ($svc): $state")
+            fi
+            ;;
+          dead)
+            failed+=("$name ($svc): $state")
+            ;;
+          running)
+            if [ "$svc" = migrate ]; then
+              pending+=("$name ($svc): debe terminar con código 0")
+            elif [ "$health" != none ] && [ "$health" != healthy ]; then
+              pending+=("$name ($svc): healthcheck ${health:-unknown}")
+            fi
+            ;;
+          *)
+            pending+=("$name ($svc): ${state:-desconocido}")
+            ;;
+        esac
+      done <<< "$states"
+    fi
+    for svc in "${!expected[@]}"; do
+      if [ -z "${seen[$svc]+x}" ]; then
+        pending+=("$svc: falta el contenedor")
+      fi
+    done
+    if [ "${#failed[@]}" -gt 0 ]; then
+      echo "Han terminado o fallado servicios:" >&2
+      printf '  %s\n' "${failed[@]}" >&2
+      return 1
+    fi
+    if [ "${#pending[@]}" -eq 0 ]; then
       return 0
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
       echo "Tras ${WAIT_TIMEOUT:-600} s siguen sin estar listos:" >&2
-      echo "$pending" | sed 's/^/  /' >&2
+      printf '  %s\n' "${pending[@]}" >&2
       return 1
     fi
     sleep 3
